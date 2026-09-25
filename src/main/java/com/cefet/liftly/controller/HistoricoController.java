@@ -1,12 +1,16 @@
 package com.cefet.liftly.controller;
 
+import com.cefet.liftly.config.AuthInterceptor;
 import com.cefet.liftly.model.Historico;
 import com.cefet.liftly.model.HistoricoExercicio;
+import com.cefet.liftly.repository.DivisaoRepository;
 import com.cefet.liftly.repository.HistoricoRepository;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,22 +19,57 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class HistoricoController {
     private final HistoricoRepository historicoRepository;
+    private final DivisaoRepository divisaoRepository;
 
     @GetMapping
-    public List<Historico> listarPorUsuario(@RequestParam String usuarioId) {
-        return historicoRepository.findByUsuarioIdOrderByDataInicioDesc(usuarioId);
+    public ResponseEntity<List<Historico>> listarPorUsuario(
+            @RequestParam String usuarioId,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
+        if (!usuarioId.equals(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(historicoRepository.findByUsuarioIdOrderByDataInicioDesc(usuarioId));
     }
 
     @PostMapping
-    public ResponseEntity<Historico> salvar(@Valid @RequestBody Historico historico) {
-        historico.setId(UUID.randomUUID().toString().substring(0, 8));
+    public ResponseEntity<Historico> salvar(
+            @Valid @RequestBody Historico historico,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
+        if (historico.getUsuarioId() != null && !historico.getUsuarioId().equals(usuarioAutenticadoId)) {
+            return ResponseEntity.status(403).build();
+        }
+        if (!datasValidas(historico)) return ResponseEntity.badRequest().build();
+
+        if (historico.getDivisaoId() != null && !historico.getDivisaoId().isBlank()) {
+            var divisaoOpt = divisaoRepository.findById(historico.getDivisaoId());
+            if (divisaoOpt.isPresent()) {
+                if (!divisaoOpt.get().getUsuarioId().equals(usuarioAutenticadoId)) {
+                    return ResponseEntity.status(403).build();
+                }
+                historico.setDivisaoNome(divisaoOpt.get().getNome());
+            }
+        }
+
+        historico.setId(UUID.randomUUID().toString());
+        historico.setUsuarioId(usuarioAutenticadoId);
         if (historico.getExercicios() != null) {
             for (HistoricoExercicio e : historico.getExercicios()) {
-                if (e.getId() == null || e.getId().isBlank()) {
-                    e.setId(UUID.randomUUID().toString().substring(0, 8));
+                e.setId(UUID.randomUUID().toString());
+                if (e.getAvulso() == null) e.setAvulso(false);
+                if (e.getDescansoSegundos() == null) e.setDescansoSegundos(0);
+                if (e.getSeriesFeitas() == null || e.getSeriesFeitas().size() != e.getSeries()) {
+                    return ResponseEntity.badRequest().build();
                 }
             }
         }
         return ResponseEntity.status(201).body(historicoRepository.save(historico));
+    }
+
+    private boolean datasValidas(Historico historico) {
+        try {
+            Instant inicio = Instant.parse(historico.getDataInicio());
+            Instant fim = Instant.parse(historico.getDataFim());
+            return !fim.isBefore(inicio);
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

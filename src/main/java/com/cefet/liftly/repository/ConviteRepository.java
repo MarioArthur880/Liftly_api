@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface ConviteRepository extends JpaRepository<Convite, String> {
     List<Convite> findByParaUsuarioIdAndStatusOrderByDataEnvioDesc(String paraUsuarioId, String status);
+    boolean existsByGrupoIdAndParaUsuarioIdAndStatus(String grupoId, String paraUsuarioId, String status);
 }

@@ -1,5 +1,6 @@
 package com.cefet.liftly.controller;
 
+import com.cefet.liftly.config.AuthInterceptor;
 import com.cefet.liftly.dto.ConvidarRequest;
 import com.cefet.liftly.dto.GrupoDetalheResponse;
 import com.cefet.liftly.dto.GrupoResponse;
@@ -33,34 +34,48 @@ public class GrupoController {
     private final HistoricoRepository historicoRepository;
 
     @GetMapping
-    public List<GrupoResponse> listarPorUsuario(@RequestParam String usuarioId) {
-        return grupoRepository.findByMembro(usuarioId).stream()
-                .map(this::paraResponse)
-                .toList();
+    public ResponseEntity<List<GrupoResponse>> listarPorUsuario(
+            @RequestParam String usuarioId,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
+        if (!usuarioId.equals(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(grupoRepository.findByMembro(usuarioId).stream().map(this::paraResponse).toList());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<GrupoDetalheResponse> buscarDetalhe(@PathVariable String id) {
+    public ResponseEntity<GrupoDetalheResponse> buscarDetalhe(
+            @PathVariable String id,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
         return grupoRepository.findById(id)
+                .filter(grupo -> grupo.getMembrosIds().contains(usuarioAutenticadoId))
                 .map(grupo -> ResponseEntity.ok(montarDetalhe(grupo)))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
-    public ResponseEntity<GrupoResponse> criar(@Valid @RequestBody Grupo grupo) {
-        grupo.setId(UUID.randomUUID().toString().substring(0, 8));
+    public ResponseEntity<GrupoResponse> criar(
+            @Valid @RequestBody Grupo grupo,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
+        if (grupo.getCriadorId() != null && !grupo.getCriadorId().equals(usuarioAutenticadoId)) {
+            return ResponseEntity.status(403).build();
+        }
+        grupo.setId(UUID.randomUUID().toString());
+        grupo.setCriadorId(usuarioAutenticadoId);
         grupo.setCodigoConvite(UUID.randomUUID().toString().substring(0, 6).toUpperCase());
         grupo.setDataCriacao(Instant.now().toString());
-        grupo.setMembrosIds(new ArrayList<>(List.of(grupo.getCriadorId())));
+        grupo.setMembrosIds(new ArrayList<>(List.of(usuarioAutenticadoId)));
         return ResponseEntity.status(201).body(paraResponse(grupoRepository.save(grupo)));
     }
 
     @PostMapping("/entrar")
-    public ResponseEntity<GrupoResponse> entrarPorCodigo(@RequestParam String codigo, @RequestParam String usuarioId) {
-        return grupoRepository.findByCodigoConvite(codigo.toUpperCase())
+    public ResponseEntity<GrupoResponse> entrarPorCodigo(
+            @RequestParam String codigo,
+            @RequestParam(required = false) String usuarioId,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
+        if (usuarioId != null && !usuarioId.equals(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
+        return grupoRepository.findByCodigoConvite(codigo.trim().toUpperCase(Locale.ROOT))
                 .map(grupo -> {
-                    if (!grupo.getMembrosIds().contains(usuarioId)) {
-                        grupo.getMembrosIds().add(usuarioId);
+                    if (!grupo.getMembrosIds().contains(usuarioAutenticadoId)) {
+                        grupo.getMembrosIds().add(usuarioAutenticadoId);
                         grupoRepository.save(grupo);
                     }
                     return ResponseEntity.ok(paraResponse(grupo));
@@ -69,27 +84,34 @@ public class GrupoController {
     }
 
     @PostMapping("/{id}/convidar")
-    public ResponseEntity<Void> convidar(@PathVariable String id, @Valid @RequestBody ConvidarRequest request) {
+    public ResponseEntity<Void> convidar(
+            @PathVariable String id,
+            @Valid @RequestBody ConvidarRequest request,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
+        if (!request.deUsuarioId().equals(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
+
         Optional<Grupo> grupoOpt = grupoRepository.findById(id);
-        Optional<Usuario> convidadoOpt = usuarioRepository.findByEmail(request.email());
-        Optional<Usuario> convidanteOpt = usuarioRepository.findById(request.deUsuarioId());
+        Optional<Usuario> convidadoOpt = usuarioRepository.findByEmailIgnoreCase(request.email().trim());
+        Optional<Usuario> convidanteOpt = usuarioRepository.findById(usuarioAutenticadoId);
 
         if (grupoOpt.isEmpty() || convidadoOpt.isEmpty() || convidanteOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
 
         Grupo grupo = grupoOpt.get();
-        Usuario convidado = convidadoOpt.get();
+        if (!grupo.getMembrosIds().contains(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
 
-        if (grupo.getMembrosIds().contains(convidado.getId())) {
+        Usuario convidado = convidadoOpt.get();
+        if (grupo.getMembrosIds().contains(convidado.getId())
+                || conviteRepository.existsByGrupoIdAndParaUsuarioIdAndStatus(id, convidado.getId(), "PENDENTE")) {
             return ResponseEntity.status(409).build();
         }
 
         Convite convite = new Convite();
-        convite.setId(UUID.randomUUID().toString().substring(0, 8));
+        convite.setId(UUID.randomUUID().toString());
         convite.setGrupoId(grupo.getId());
         convite.setGrupoNome(grupo.getNome());
-        convite.setDeUsuarioId(request.deUsuarioId());
+        convite.setDeUsuarioId(usuarioAutenticadoId);
         convite.setDeUsuarioNome(convidanteOpt.get().getNome());
         convite.setParaUsuarioId(convidado.getId());
         convite.setStatus("PENDENTE");
@@ -110,23 +132,15 @@ public class GrupoController {
 
         List<MembroRankingResponse> ranking = grupo.getMembrosIds().stream()
                 .map(usuarioId -> {
-                    String nome = usuarioRepository.findById(usuarioId)
-                            .map(Usuario::getNome)
-                            .orElse("Usuário");
-
+                    String nome = usuarioRepository.findById(usuarioId).map(Usuario::getNome).orElse("Usuário");
                     List<Historico> historicos = historicoRepository.findByUsuarioIdOrderByDataInicioDesc(usuarioId);
-
                     Set<LocalDate> diasTreinados = historicos.stream()
                             .map(h -> converterData(h.getDataInicio()))
                             .filter(Objects::nonNull)
                             .collect(Collectors.toSet());
-
                     int treinosNaSemana = (int) diasTreinados.stream()
-                            .filter(d -> !d.isBefore(inicioSemana) && !d.isAfter(hoje))
-                            .count();
-
+                            .filter(d -> !d.isBefore(inicioSemana) && !d.isAfter(hoje)).count();
                     int streak = calcularStreak(diasTreinados, hoje);
-
                     return new MembroRankingResponse(usuarioId, nome, streak, treinosNaSemana);
                 })
                 .sorted(Comparator.comparingInt(MembroRankingResponse::streakAtual).reversed())

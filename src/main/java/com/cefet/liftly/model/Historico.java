@@ -1,7 +1,9 @@
 package com.cefet.liftly.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,9 +18,15 @@ public class Historico {
     private String usuarioId;
     private String divisaoId;
     private String divisaoNome;
+
+    @NotBlank
     private String dataInicio;
+
+    @NotBlank
     private String dataFim;
 
+    @Valid
+    @NotEmpty
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "historico_id")
     private List<HistoricoExercicio> exercicios = new ArrayList<>();

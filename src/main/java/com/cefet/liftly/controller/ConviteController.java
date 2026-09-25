@@ -1,5 +1,6 @@
 package com.cefet.liftly.controller;
 
+import com.cefet.liftly.config.AuthInterceptor;
 import com.cefet.liftly.dto.ConviteResponse;
 import com.cefet.liftly.repository.ConviteRepository;
 import com.cefet.liftly.repository.GrupoRepository;
@@ -17,22 +18,31 @@ public class ConviteController {
     private final GrupoRepository grupoRepository;
 
     @GetMapping
-    public List<ConviteResponse> listarPendentes(@RequestParam String usuarioId) {
-        return conviteRepository.findByParaUsuarioIdAndStatusOrderByDataEnvioDesc(usuarioId, "PENDENTE")
+    public ResponseEntity<List<ConviteResponse>> listarPendentes(
+            @RequestParam String usuarioId,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
+        if (!usuarioId.equals(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(conviteRepository.findByParaUsuarioIdAndStatusOrderByDataEnvioDesc(usuarioId, "PENDENTE")
                 .stream()
                 .map(c -> new ConviteResponse(c.getId(), c.getGrupoId(), c.getGrupoNome(), c.getDeUsuarioNome(), c.getDataEnvio()))
-                .toList();
+                .toList());
     }
 
     @PutMapping("/{id}/aceitar")
-    public ResponseEntity<Void> aceitar(@PathVariable String id) {
+    public ResponseEntity<Void> aceitar(
+            @PathVariable String id,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
         return conviteRepository.findById(id).map(convite -> {
-            grupoRepository.findById(convite.getGrupoId()).ifPresent(grupo -> {
-                if (!grupo.getMembrosIds().contains(convite.getParaUsuarioId())) {
-                    grupo.getMembrosIds().add(convite.getParaUsuarioId());
-                    grupoRepository.save(grupo);
-                }
-            });
+            if (!convite.getParaUsuarioId().equals(usuarioAutenticadoId)) return ResponseEntity.status(403).<Void>build();
+            if (!"PENDENTE".equals(convite.getStatus())) return ResponseEntity.status(409).<Void>build();
+
+            var grupoOpt = grupoRepository.findById(convite.getGrupoId());
+            if (grupoOpt.isEmpty()) return ResponseEntity.notFound().<Void>build();
+            var grupo = grupoOpt.get();
+            if (!grupo.getMembrosIds().contains(usuarioAutenticadoId)) {
+                grupo.getMembrosIds().add(usuarioAutenticadoId);
+                grupoRepository.save(grupo);
+            }
             convite.setStatus("ACEITO");
             conviteRepository.save(convite);
             return ResponseEntity.noContent().<Void>build();
@@ -40,8 +50,12 @@ public class ConviteController {
     }
 
     @PutMapping("/{id}/recusar")
-    public ResponseEntity<Void> recusar(@PathVariable String id) {
+    public ResponseEntity<Void> recusar(
+            @PathVariable String id,
+            @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
         return conviteRepository.findById(id).map(convite -> {
+            if (!convite.getParaUsuarioId().equals(usuarioAutenticadoId)) return ResponseEntity.status(403).<Void>build();
+            if (!"PENDENTE".equals(convite.getStatus())) return ResponseEntity.status(409).<Void>build();
             convite.setStatus("RECUSADO");
             conviteRepository.save(convite);
             return ResponseEntity.noContent().<Void>build();

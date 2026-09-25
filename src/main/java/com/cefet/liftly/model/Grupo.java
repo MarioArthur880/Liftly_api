@@ -2,6 +2,7 @@ package com.cefet.liftly.model;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,7 @@ public class Grupo {
     private String id;
 
     @NotBlank
+    @Size(max = 120)
     private String nome;
 
     @NotBlank
