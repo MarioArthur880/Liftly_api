@@ -27,7 +27,10 @@ public class Historico {
 
     @Valid
     @NotEmpty
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(
+    cascade = CascadeType.ALL,
+    orphanRemoval = true,
+    fetch = FetchType.EAGER)
     @JoinColumn(name = "historico_id")
     private List<HistoricoExercicio> exercicios = new ArrayList<>();
 }

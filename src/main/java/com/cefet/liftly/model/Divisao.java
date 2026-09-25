@@ -26,7 +26,10 @@ public class Divisao {
     private String dataCriacao;
 
     @Valid
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(
+    cascade = CascadeType.ALL,
+    orphanRemoval = true,
+    fetch = FetchType.EAGER)
     @JoinColumn(name = "divisao_id")
     private List<ExercicioTreino> exercicios = new ArrayList<>();
 }

@@ -23,7 +23,7 @@ public class Grupo {
     private String codigoConvite;
     private String dataCriacao;
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "grupo_membros", joinColumns = @JoinColumn(name = "grupo_id"))
     @Column(name = "usuario_id")
     private List<String> membrosIds = new ArrayList<>();

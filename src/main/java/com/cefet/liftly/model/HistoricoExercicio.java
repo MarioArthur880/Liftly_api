@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
+import jakarta.persistence.FetchType;
 
 @Entity
 @Data
@@ -45,6 +46,6 @@ public class HistoricoExercicio {
     private String observacao;
     private Boolean avulso = false;
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     private List<Boolean> seriesFeitas = new ArrayList<>();
 }
