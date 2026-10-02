@@ -21,6 +21,7 @@ public class PesoController {
     private final PesoService pesoService;
 
     @GetMapping
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<List<PesoRegistroResponse>> listar(
             @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
         return usuarioRepository.findById(usuarioAutenticadoId)

@@ -28,6 +28,9 @@ public class MensagemGrupo {
     @Column(nullable = false, length = 1000)
     private String texto;
 
+    @Column(name = "imagem", columnDefinition = "text")
+    private String imagem;
+
     @Column(name = "data_envio", nullable = false)
     private Instant dataEnvio;
 }

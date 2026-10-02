@@ -15,9 +15,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PesoService {
     private final PesoRegistroRepository pesoRegistroRepository;
+    private final IdempotenciaService idempotenciaService;
 
     @Transactional
     public void registrarAlteracao(Usuario usuario, Double novoPeso) {
+        idempotenciaService.reservar("peso", usuario.getId(), "weight-guard-000000");
+        idempotenciaService.atualizar(usuario);
         Double pesoAnterior = usuario.getPeso();
         if (mesmoPeso(pesoAnterior, novoPeso)) return;
 
@@ -32,6 +35,8 @@ public class PesoService {
 
     @Transactional
     public List<PesoRegistro> listarComBaseline(Usuario usuario) {
+        idempotenciaService.reservar("peso", usuario.getId(), "weight-guard-000000");
+        idempotenciaService.atualizar(usuario);
         List<PesoRegistro> registros = pesoRegistroRepository.findByUsuarioIdOrderByDataRegistroAsc(usuario.getId());
         if (usuario.getPeso() == null) return registros;
 

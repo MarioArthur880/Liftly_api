@@ -14,6 +14,8 @@ import com.cefet.liftly.repository.GrupoRepository;
 import com.cefet.liftly.repository.HistoricoRepository;
 import com.cefet.liftly.repository.UsuarioRepository;
 import jakarta.validation.Valid;
+import com.cefet.liftly.service.IdempotenciaService;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +31,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class GrupoController {
     private final GrupoRepository grupoRepository;
+    private final IdempotenciaService idempotenciaService;
     private final UsuarioRepository usuarioRepository;
     private final ConviteRepository conviteRepository;
     private final HistoricoRepository historicoRepository;
@@ -52,13 +55,18 @@ public class GrupoController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<GrupoResponse> criar(
             @Valid @RequestBody Grupo grupo,
+            @RequestHeader(value = "Idempotency-Key", required = false) String chaveEnvio,
             @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
         if (grupo.getCriadorId() != null && !grupo.getCriadorId().equals(usuarioAutenticadoId)) {
             return ResponseEntity.status(403).build();
         }
-        grupo.setId(UUID.randomUUID().toString());
+        String id = idempotenciaService.reservar("grupos", usuarioAutenticadoId, chaveEnvio);
+        var existente = grupoRepository.findById(id);
+        if (existente.isPresent()) return ResponseEntity.ok(paraResponse(existente.get()));
+        grupo.setId(id);
         grupo.setCriadorId(usuarioAutenticadoId);
         grupo.setCodigoConvite(UUID.randomUUID().toString().substring(0, 6).toUpperCase());
         grupo.setDataCriacao(Instant.now().toString());
@@ -67,6 +75,7 @@ public class GrupoController {
     }
 
     @PostMapping("/entrar")
+    @Transactional
     public ResponseEntity<GrupoResponse> entrarPorCodigo(
             @RequestParam String codigo,
             @RequestParam(required = false) String usuarioId,
@@ -74,6 +83,9 @@ public class GrupoController {
         if (usuarioId != null && !usuarioId.equals(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
         return grupoRepository.findByCodigoConvite(codigo.trim().toUpperCase(Locale.ROOT))
                 .map(grupo -> {
+                    idempotenciaService.reservar("membros", grupo.getId(), "membership-guard-0000");
+                    idempotenciaService.atualizar(grupo);
+                    grupo.setMembrosIds(new ArrayList<>(new LinkedHashSet<>(grupo.getMembrosIds())));
                     if (!grupo.getMembrosIds().contains(usuarioAutenticadoId)) {
                         grupo.getMembrosIds().add(usuarioAutenticadoId);
                         grupoRepository.save(grupo);
@@ -84,12 +96,14 @@ public class GrupoController {
     }
 
     @PostMapping("/{id}/convidar")
+    @Transactional
     public ResponseEntity<Void> convidar(
             @PathVariable String id,
             @Valid @RequestBody ConvidarRequest request,
             @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId) {
         if (!request.deUsuarioId().equals(usuarioAutenticadoId)) return ResponseEntity.status(403).build();
 
+        idempotenciaService.reservar("convites", id, "invitation-guard-0000");
         Optional<Grupo> grupoOpt = grupoRepository.findById(id);
         Optional<Usuario> convidadoOpt = usuarioRepository.findByEmailIgnoreCase(request.email().trim());
         Optional<Usuario> convidanteOpt = usuarioRepository.findById(usuarioAutenticadoId);
@@ -123,14 +137,14 @@ public class GrupoController {
 
     private GrupoResponse paraResponse(Grupo grupo) {
         return new GrupoResponse(grupo.getId(), grupo.getNome(), grupo.getCodigoConvite(),
-                grupo.getCriadorId(), grupo.getMembrosIds().size());
+                grupo.getCriadorId(), new HashSet<>(grupo.getMembrosIds()).size());
     }
 
     private GrupoDetalheResponse montarDetalhe(Grupo grupo) {
         LocalDate hoje = LocalDate.now(ZoneOffset.UTC);
         LocalDate inicioSemana = hoje.minusDays(6);
 
-        List<MembroRankingResponse> ranking = grupo.getMembrosIds().stream()
+        List<MembroRankingResponse> ranking = grupo.getMembrosIds().stream().distinct()
                 .map(usuarioId -> {
                     String nome = usuarioRepository.findById(usuarioId).map(Usuario::getNome).orElse("Usuário");
                     List<Historico> historicos = historicoRepository.findByUsuarioIdOrderByDataInicioDesc(usuarioId);

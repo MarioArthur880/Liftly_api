@@ -47,5 +47,6 @@ public class HistoricoExercicio {
     private Boolean avulso = false;
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @org.hibernate.annotations.Fetch(org.hibernate.annotations.FetchMode.SUBSELECT)
     private List<Boolean> seriesFeitas = new ArrayList<>();
 }

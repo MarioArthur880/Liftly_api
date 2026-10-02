@@ -31,5 +31,6 @@ public class Divisao {
     orphanRemoval = true,
     fetch = FetchType.EAGER)
     @JoinColumn(name = "divisao_id")
+    @org.hibernate.annotations.Fetch(org.hibernate.annotations.FetchMode.SUBSELECT)
     private List<ExercicioTreino> exercicios = new ArrayList<>();
 }

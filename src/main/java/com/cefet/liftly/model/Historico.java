@@ -32,5 +32,6 @@ public class Historico {
     orphanRemoval = true,
     fetch = FetchType.EAGER)
     @JoinColumn(name = "historico_id")
+    @org.hibernate.annotations.Fetch(org.hibernate.annotations.FetchMode.SUBSELECT)
     private List<HistoricoExercicio> exercicios = new ArrayList<>();
 }

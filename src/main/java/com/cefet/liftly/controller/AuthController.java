@@ -25,6 +25,7 @@ public class AuthController {
     private final PasswordService passwordService;
     private final AuthTokenService authTokenService;
     private final PesoService pesoService;
+    private final com.cefet.liftly.service.IdempotenciaService idempotenciaService;
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
@@ -53,8 +54,10 @@ public class AuthController {
     }
 
     @PostMapping("/cadastro")
+    @Transactional
     public ResponseEntity<UsuarioResponse> cadastrar(@Valid @RequestBody CadastroRequest request) {
         String email = normalizarEmail(request.email());
+        idempotenciaService.reservar("cadastro", email, "registration-guard-0000");
         if (usuarioRepository.existsByEmailIgnoreCase(email)) {
             return ResponseEntity.status(409).build();
         }

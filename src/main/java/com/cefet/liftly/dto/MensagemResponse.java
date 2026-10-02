@@ -8,5 +8,6 @@ public record MensagemResponse(
         String autorId,
         String autorNome,
         String texto,
+        String imagem,
         Instant dataEnvio
 ) { }

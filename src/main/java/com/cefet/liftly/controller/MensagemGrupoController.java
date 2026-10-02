@@ -9,6 +9,9 @@ import com.cefet.liftly.repository.GrupoRepository;
 import com.cefet.liftly.repository.MensagemGrupoRepository;
 import com.cefet.liftly.repository.UsuarioRepository;
 import jakarta.validation.Valid;
+import com.cefet.liftly.service.IdempotenciaService;
+import com.cefet.liftly.service.ImagemChatService;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +28,8 @@ public class MensagemGrupoController {
     private final GrupoRepository grupoRepository;
     private final MensagemGrupoRepository mensagemGrupoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final IdempotenciaService idempotenciaService;
+    private final ImagemChatService imagemChatService;
 
     @GetMapping
     public ResponseEntity<List<MensagemResponse>> listar(
@@ -42,23 +47,35 @@ public class MensagemGrupoController {
         List<MensagemResponse> resposta = mensagens.stream().map(m -> {
             Usuario autor = usuarios.get(m.getAutorId());
             String nome = autor != null ? autor.getNome() : "Usuário";
-            return new MensagemResponse(m.getId(), m.getGrupoId(), m.getAutorId(), nome, m.getTexto(), m.getDataEnvio());
+            return new MensagemResponse(m.getId(), m.getGrupoId(), m.getAutorId(), nome, m.getTexto(), m.getImagem(), m.getDataEnvio());
         }).toList();
         return ResponseEntity.ok(resposta);
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<MensagemResponse> enviar(
             @PathVariable String grupoId,
             @RequestAttribute(AuthInterceptor.USUARIO_ID_ATTR) String usuarioAutenticadoId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String chaveEnvio,
             @Valid @RequestBody MensagemRequest request) {
         if (!ehMembro(grupoId, usuarioAutenticadoId)) return ResponseEntity.status(403).build();
 
         String texto = sanitizar(request.texto());
-        if (texto.isBlank()) return ResponseEntity.badRequest().build();
+        String imagem = imagemChatService.validar(request.imagem());
+        if (texto.isBlank() && imagem == null) return ResponseEntity.badRequest().build();
 
+        String id = idempotenciaService.reservar("mensagens:" + grupoId, usuarioAutenticadoId, chaveEnvio);
+        var existente = mensagemGrupoRepository.findById(id);
+        if (existente.isPresent()) {
+            MensagemGrupo m = existente.get();
+            String nome = usuarioRepository.findById(usuarioAutenticadoId).map(Usuario::getNome).orElse("Usuário");
+            return ResponseEntity.ok(new MensagemResponse(m.getId(), grupoId, usuarioAutenticadoId,
+                    nome, m.getTexto(), m.getImagem(), m.getDataEnvio()));
+        }
         MensagemGrupo mensagem = new MensagemGrupo();
-        mensagem.setId(UUID.randomUUID().toString());
+        mensagem.setId(id);
+        mensagem.setImagem(imagem);
         mensagem.setGrupoId(grupoId);
         mensagem.setAutorId(usuarioAutenticadoId);
         mensagem.setTexto(texto);
@@ -67,7 +84,7 @@ public class MensagemGrupoController {
 
         String nome = usuarioRepository.findById(usuarioAutenticadoId).map(Usuario::getNome).orElse("Usuário");
         return ResponseEntity.status(201).body(new MensagemResponse(
-                mensagem.getId(), grupoId, usuarioAutenticadoId, nome, mensagem.getTexto(), mensagem.getDataEnvio()
+                mensagem.getId(), grupoId, usuarioAutenticadoId, nome, mensagem.getTexto(), mensagem.getImagem(), mensagem.getDataEnvio()
         ));
     }
 
