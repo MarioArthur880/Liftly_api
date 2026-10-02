@@ -21,15 +21,15 @@ public class AuthInterceptor implements HandlerInterceptor {
 
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith("Bearer ")) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Autenticação necessária.");
-            return false;
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "Entre na sua conta para continuar.");
         }
 
         String token = header.substring(7).trim();
         var usuarioId = authTokenService.validar(token);
         if (usuarioId.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Sessão inválida ou expirada.");
-            return false;
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "Sua sessão expirou. Entre novamente para continuar.");
         }
 
         request.setAttribute(USUARIO_ID_ATTR, usuarioId.get());
