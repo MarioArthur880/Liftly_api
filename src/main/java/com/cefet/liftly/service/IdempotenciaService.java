@@ -8,7 +8,6 @@ import org.springframework.http.HttpStatus;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-/** The PostgreSQL transaction lock serializes retries, including across API instances. */
 @Service
 public class IdempotenciaService {
     @PersistenceContext private EntityManager entityManager;

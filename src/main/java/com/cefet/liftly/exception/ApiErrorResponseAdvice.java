@@ -10,7 +10,6 @@ import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
-/** Gives existing controller error responses the same safe JSON contract. */
 @RestControllerAdvice(basePackages = "com.cefet.liftly.controller")
 public class ApiErrorResponseAdvice implements ResponseBodyAdvice<Object> {
     @Override
