@@ -20,28 +20,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Chat em tempo real. Protocolo (JSON, um objeto por mensagem de texto):
- *
- * cliente -> servidor
- *   {"type":"auth","token":"..."}                                     primeira mensagem, obrigatória
- *   {"type":"join","grupoId":"..."} / {"type":"leave","grupoId":"..."}
- *   {"type":"send","grupoId":"...","texto":"...","imagem":"data:...","chave":"..."}
- *   {"type":"ping"}
- *
- * servidor -> cliente
- *   {"type":"auth_ok","usuarioId":"..."}
- *   {"type":"joined","grupoId":"..."}
- *   {"type":"message","mensagem":{...}}                               nova mensagem do grupo
- *   {"type":"ack","chave":"...","mensagem":{...}}                      confirmação para quem enviou
- *   {"type":"error","code":"...","message":"...","chave":"...","grupoId":"..."}
- *   {"type":"pong"}
- *
- * O token vai na primeira mensagem (e não na URL) para não aparecer em logs de proxy.
- */
 @Component
 public class ChatWebSocketHandler extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(ChatWebSocketHandler.class);
+
     public static final CloseStatus NAO_AUTORIZADO = new CloseStatus(4401, "unauthorized");
     private static final long TEMPO_PARA_AUTENTICAR_SEGUNDOS = 10;
 

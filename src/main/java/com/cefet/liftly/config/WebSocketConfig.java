@@ -14,6 +14,7 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @EnableWebSocket
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketConfigurer {
+
     private static final String LIMITE_MENSAGEM = String.valueOf(1024 * 1024);
 
     private final ChatWebSocketHandler chatWebSocketHandler;

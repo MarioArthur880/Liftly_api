@@ -27,7 +27,6 @@ public class MensagemService {
     private final ImagemChatService imagemChatService;
     private final ChatSessoes chatSessoes;
 
-    /** @param criada false quando a chave de envio já havia sido processada (reenvio). */
     public record Resultado(MensagemResponse mensagem, boolean criada) { }
 
     public boolean ehMembro(String grupoId, String usuarioId) {
@@ -76,7 +75,6 @@ public class MensagemService {
                 m.getTexto(), m.getImagem(), m.getDataEnvio());
     }
 
-    /** Só avisa os outros participantes depois que a mensagem está gravada no banco. */
     private void publicarAposCommit(MensagemResponse mensagem) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class ChatSessoes {
     private static final Logger log = LoggerFactory.getLogger(ChatSessoes.class);
+
     private static final int LIMITE_TEMPO_ENVIO = 10_000;
     private static final int LIMITE_BUFFER_ENVIO = 4 * 1024 * 1024;
 
@@ -106,6 +107,7 @@ public class ChatSessoes {
         try {
             if (conexao.sessao.isOpen()) conexao.sessao.sendMessage(texto);
         } catch (Exception e) {
+
             log.debug("Falha ao enviar para uma conexão do chat; encerrando", e);
             fechar(conexao, CloseStatus.SESSION_NOT_RELIABLE);
         }

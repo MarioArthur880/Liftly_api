@@ -26,6 +26,7 @@ public class PasswordService {
     public boolean confere(String senhaInformada, String armazenada) {
         if (senhaInformada == null || armazenada == null) return false;
         if (!armazenada.startsWith(PREFIXO + "$")) {
+
             return armazenada.equals(senhaInformada);
         }
         try {
